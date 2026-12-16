@@ -13,7 +13,7 @@ export class OcrIndex {
   private closed = false;
   private persistQueue: Promise<void> = Promise.resolve();
   private indexDirty = false;
-  private failures = new Set<string>();
+  private failures = new Map<string, number>();
 
   constructor(private readonly indexPath: string, private readonly executable: string, private readonly changed: () => void) {}
 
@@ -39,7 +39,7 @@ export class OcrIndex {
     for (const key of this.entries.keys()) {
       if (!this.items.has(key)) { this.entries.delete(key); removed = true; }
     }
-    for (const key of this.failures) if (!this.items.has(key)) this.failures.delete(key);
+    for (const key of this.failures.keys()) if (!this.items.has(key)) this.failures.delete(key);
     if (removed) {
       this.indexDirty = true;
       this.changed();
@@ -102,18 +102,22 @@ export class OcrIndex {
     this.running = true;
     try {
       while (!this.closed) {
-        const next = [...this.items].find(([key]) => !this.entries.has(key) && !this.failures.has(key));
+        // Give fresh items priority over the single retry for a failed item.
+        const pending = [...this.items].filter(([key]) => !this.entries.has(key));
+        const next = pending.find(([key]) => !this.failures.has(key))
+          ?? pending.find(([key]) => this.failures.get(key) === 1);
         if (!next) break;
         const [key, path] = next;
         try {
           const text = await this.recognize(path);
           if (this.closed || this.items.get(key) !== path) continue;
+          this.failures.delete(key);
           this.entries.set(key, text);
           this.indexDirty = true;
           this.changed();
           await this.persist();
         } catch {
-          if (this.items.get(key) === path) this.failures.add(key);
+          if (this.items.get(key) === path) this.failures.set(key, (this.failures.get(key) ?? 0) + 1);
         }
         await new Promise(resolve => setTimeout(resolve, 250));
       }
