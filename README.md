@@ -6,8 +6,8 @@
 
 **复制、查找，再接着做。**
 
-A local-first clipboard manager for macOS with searchable screenshots and reusable snippets.<br />
-[English setup & contributing](CONTRIBUTING.md) · [Windows source](https://github.com/Gerahamu/G-paster/tree/v1.1.0-windows) · [MIT](LICENSE)
+A local-first clipboard manager for macOS and Windows with searchable screenshots and reusable snippets.<br />
+[English](README.en.md) · [贡献指南](CONTRIBUTING.md) · [Windows source](https://github.com/Gerahamu/G-paster/tree/v1.1.0-windows) · [MIT](LICENSE)
 
 剪贴板、常用语和截图，收进一个轻巧的本地工作面板。<br />
 复制过的内容，随时可以再找到。
@@ -17,7 +17,7 @@ A local-first clipboard manager for macOS with searchable screenshots and reusab
 
 **[下载 macOS v1.10](https://github.com/Gerahamu/G-paster/releases/download/v1.10/G-paster-v1.10-macos-arm64.zip)**　·　**[Windows v1.1.0](https://github.com/Gerahamu/G-paster/releases/tag/v1.1.0-windows)**
 
-[快速开始](#快速开始)　·　[功能介绍](#功能)　·　[开发构建](#开发构建)
+[操作演示](#操作演示)　·　[快速开始](#快速开始)　·　[功能介绍](#功能)　·　[开发构建](#开发构建)
 
 <br />
 
@@ -45,7 +45,7 @@ A local-first clipboard manager for macOS with searchable screenshots and reusab
 
 ### 截图与文字识别
 
-按 **Control + V** 打开区域截图，悬停预选窗口，或拖动框选屏幕。调整选区后，可以保存截图或识别文字并复制。快捷键可在设置中更改。
+在 macOS 上按 **Control + V** 打开区域截图，悬停预选窗口，或拖动框选屏幕。调整选区后，可以保存截图或识别文字并复制。快捷键可在设置中更改。
 
 图片会在后台进行本地文字识别，可在剪贴板、常用语和截图中搜索图片里的关键词。索引随对应记录清理。
 
@@ -53,13 +53,28 @@ A local-first clipboard manager for macOS with searchable screenshots and reusab
 
 剪贴板内容、图片和文字识别索引保存在本机。支持浅色、深色和跟随系统外观，也可调整保留数量、开机启动和窗口行为。
 
+## 操作演示
+
+搜索 `feedback`，点击匹配记录右侧的书签，输入分类 `Replies` 并保存。切到「常用语」即可再次找到这条回复。
+
+<p align="center">
+  <img src="docs/readme/search-and-save.gif" width="400" alt="在剪贴板搜索 feedback，将回复保存到 Replies 分类，再打开常用语查看" /><br />
+  <sub>macOS 英文界面实录 · 使用模拟剪贴板和示例内容</sub>
+</p>
+
 ## 快速开始
+
+### macOS · Apple Silicon
 
 1. 从 [macOS v1.10 Release](https://github.com/Gerahamu/G-paster/releases/tag/v1.10) 下载 Apple Silicon 安装包，解压后将 G-paster 拖入「应用程序」。
 2. 打开 G-paster，默认按 **Control + C** 显示或收起面板。快捷键可在设置中更改。
 3. 使用区域截图时，在系统设置的「隐私与安全性 → 屏幕与系统音频录制」中允许 G-paster，并按系统提示重新打开应用。
 
-macOS v1.10 为 ad-hoc 临时签名构建，未经 Apple 公证，Gatekeeper 可能限制首次打开。更换临时签名构建后，系统可能要求重新授权录屏。Windows 版本请查看 [Windows v1.1.0 Release](https://github.com/Gerahamu/G-paster/releases/tag/v1.1.0-windows)。Intel Mac 构建尚未验证。
+macOS v1.10 为 ad-hoc 临时签名构建，未经 Apple 公证，Gatekeeper 可能限制首次打开。更换临时签名构建后，系统可能要求重新授权录屏。Intel Mac 构建尚未验证。
+
+### Windows · x64
+
+从 [Windows v1.1.0 Release](https://github.com/Gerahamu/G-paster/releases/tag/v1.1.0-windows) 下载安装版或便携版。按 **Ctrl + Shift + F9** 打开区域截图，识别语言取决于系统安装的 Windows OCR 语言包。两个版本均未做 Authenticode 签名，可使用同页的 `SHA256SUMS-Windows-1.1.0.txt` 核对文件。
 
 ### 核对下载文件
 
