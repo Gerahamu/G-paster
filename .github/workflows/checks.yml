@@ -1,0 +1,29 @@
+name: macOS checks
+on:
+  push:
+    branches: [main, maintenance/oss-readiness]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Compile the Vision helper
+        run: swiftc -O native/ocr.swift -o "$RUNNER_TEMP/gpaster-ocr"

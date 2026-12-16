@@ -1,5 +1,17 @@
 # 更新记录
 
+## 未发布
+
+- 后台图片文字识别失败时，先处理其他新图片，再自动重试一次。
+
+## [Mac v1.10](https://github.com/Gerahamu/G-paster/releases/tag/v1.10) · 2026-11-25
+
+- 新增区域截图、窗口预选和选区文字复制，支持本机图片文字搜索。
+
+## [Windows v1.1.0](https://github.com/Gerahamu/G-paster/releases/tag/v1.1.0-windows) · 2026-11-25
+
+- 提供 x64 安装版和便携版，源码与 macOS 分开维护。
+
 ## Mac v1.0.1
 
 - 常用语保存提示在 3 秒后自动消失；窗口收起时清除提示。

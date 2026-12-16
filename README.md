@@ -6,6 +6,9 @@
 
 **复制、查找，再接着做。**
 
+A local-first clipboard manager for macOS with searchable screenshots and reusable snippets.<br />
+[English setup & contributing](CONTRIBUTING.md) · [Windows source](https://github.com/Gerahamu/G-paster/tree/v1.1.0-windows) · [MIT](LICENSE)
+
 剪贴板、常用语和截图，收进一个轻巧的本地工作面板。<br />
 复制过的内容，随时可以再找到。
 
@@ -58,20 +61,31 @@
 
 macOS v1.10 为 ad-hoc 临时签名构建，未经 Apple 公证，Gatekeeper 可能限制首次打开。更换临时签名构建后，系统可能要求重新授权录屏。Windows 版本请查看 [Windows v1.1.0 Release](https://github.com/Gerahamu/G-paster/releases/tag/v1.1.0-windows)。Intel Mac 构建尚未验证。
 
+### 核对下载文件
+
+从同一 macOS Release 下载 ZIP 和 `SHA256SUMS.txt`，放在同一目录后运行 `shasum -a 256 -c SHA256SUMS.txt`。确认对应 ZIP 显示 `OK`。校验和用于检查文件是否一致，不能代替 Apple 公证。
+
 ## 数据位置
 
 macOS 应用数据位于 `~/Library/Application Support/G-paster/`。清空历史会移除应用管理的对应记录和图片，文件引用指向的原文件不会因此删除。
 
 ## 开发构建
 
-项目使用 Electron、React 和 TypeScript。
+本分支以 [macOS v1.10](https://github.com/Gerahamu/G-paster/tree/v1.10) 为基础，包含未发布改动。复现 Windows 版请使用 [v1.1.0-windows 源码](https://github.com/Gerahamu/G-paster/tree/v1.1.0-windows)，两端功能和打包脚本有差异。
+
+建议使用 Node.js 24 和 Xcode 命令行工具。开发时也需要编译 Swift 辅助程序才能使用本地 OCR 和窗口预选。
 
 ```bash
 npm ci
 npm run typecheck
 npm test
-npm run desktop
+npm run build
+mkdir -p work
+swiftc -O native/ocr.swift -o work/gpaster-ocr
+profile="$(mktemp -d)" && GPASTER_DEV_USER_DATA="$profile" npm run desktop
 ```
+
+临时目录仅隔离应用数据，仍会读取系统剪贴板。请先退出日常使用的 G-paster，并使用模拟内容测试。
 
 在 Apple Silicon Mac 上构建本地测试包：
 
@@ -80,3 +94,9 @@ npm run package:mac:adhoc
 ```
 
 该命令生成临时签名的测试包。正式分发签名、公证及构建要求请参阅项目打包脚本。查看 [更新记录](CHANGELOG.md) 和 [Releases](https://github.com/Gerahamu/G-paster/releases) 了解已发布版本。
+
+## 反馈与许可
+
+欢迎提交 [Issue](https://github.com/Gerahamu/G-paster/issues/new) 或阅读[贡献指南](CONTRIBUTING.md)。请用虚构内容复现，不要上传真实剪贴板历史、截图或识别索引。
+
+本分支源码采用 [MIT 许可证](LICENSE)。

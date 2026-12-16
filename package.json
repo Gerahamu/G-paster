@@ -1,6 +1,7 @@
 {
   "name": "gpaster",
   "version": "1.10.0",
+  "license": "MIT",
   "productName": "G-paster",
   "private": true,
   "description": "A focused desktop clipboard history for macOS and Windows.",
