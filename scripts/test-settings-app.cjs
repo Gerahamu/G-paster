@@ -72,7 +72,7 @@ app.whenReady().then(async () => {
     console.log(`PASS fresh process restores actual UI-saved language, appearance, initial preload snapshot and retention policy (isPackaged=${app.isPackaged})`);
     return;
   }
-  const toggle = () => { assert.equal(suspended, false); const prefs = [...bindings.keys()][0]; bindings.get(prefs)(); };
+  const toggle = () => { assert.equal(suspended, false); const prefs = [...bindings.keys()].find(key => key !== 'Control+V'); assert.ok(prefs); bindings.get(prefs)(); };
   if (app.isPackaged && process.env.GPASTER_TEST_LOGIN_LAUNCH === '1') {
     assert.equal(window.isVisible(), false);
     console.log('PASS packaged login launch keeps the panel hidden until requested');
@@ -104,9 +104,56 @@ app.whenReady().then(async () => {
   await record('G', ['control', 'shift']);
   await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).shortcut === 'Control+Shift+G', 'new shortcut');
   assert.equal(bindings.has('Control+C'), false); assert.equal(bindings.has('Control+Shift+G'), true);
-  assert.deepEqual(JSON.parse(await readFile(join(data, 'preferences.json'), 'utf8')), [{ shortcut: 'Control+Shift+G', language: 'system', appearance: 'system', textLimit: 300, imageLimit: 10, saveFileCopies: false }]);
+  assert.deepEqual(JSON.parse(await readFile(join(data, 'preferences.json'), 'utf8')), [{ shortcut: 'Control+Shift+G', captureShortcut: 'Control+V', language: 'system', appearance: 'system', textLimit: 300, imageLimit: 10, saveFileCopies: false, rememberPage: true }]);
+  toggle(); toggle();
+  await waitFor(() => evaluate('Boolean(document.querySelector(".module-tabs"))'), 'reopening settings returns to content');
+  assert.equal(await evaluate('document.querySelectorAll(".module-tab")[0].classList.contains("active")'), true);
+  await evaluate('window.gpaster.updatePreferences({rememberPage:false})');
   toggle(); assert.equal(window.isVisible(), false); toggle(); assert.equal(window.isVisible(), true);
   await waitFor(() => evaluate('Boolean(document.querySelector(".module-tabs"))'), 'normal panel on reopen');
+  assert.equal(await evaluate('document.querySelectorAll(".module-tab")[0].classList.contains("active")'), true);
+
+  // When rememberPage is false, switching tab resets to clipboard history on reopen
+  await evaluate('document.querySelectorAll(".module-tab")[1].click()');
+  await waitFor(() => evaluate('document.querySelectorAll(".module-tab")[1].classList.contains("active")'), 'phrases active');
+  toggle(); toggle();
+  await waitFor(() => evaluate('document.querySelectorAll(".module-tab")[0].classList.contains("active")'), 'resets to history when rememberPage false');
+
+  // When rememberPage is true, switching tab is retained on reopen
+  await evaluate('window.gpaster.updatePreferences({rememberPage:true})');
+  await evaluate('document.querySelectorAll(".module-tab")[1].click()');
+  await waitFor(() => evaluate('document.querySelectorAll(".module-tab")[1].classList.contains("active")'), 'phrases active again');
+  toggle(); toggle();
+  await waitFor(() => evaluate('document.querySelectorAll(".module-tab")[1].classList.contains("active")'), 'phrases tab retained when rememberPage true');
+  await evaluate('document.querySelectorAll(".module-tab")[2].click()');
+  await waitFor(() => evaluate('document.querySelectorAll(".module-tab")[2].classList.contains("active")'), 'screenshots active');
+  toggle(); toggle();
+  await waitFor(() => evaluate('document.querySelectorAll(".module-tab")[2].classList.contains("active")'), 'screenshots tab retained when rememberPage true');
+  for (const index of [0, 1, 2]) {
+    await evaluate(`document.querySelectorAll(".module-tab")[${index}].click()`);
+    await evaluate('document.querySelector(".settings-entry").click()');
+    await waitFor(() => evaluate('Boolean(document.querySelector(".settings-panel"))'), 'settings open from content');
+    toggle(); toggle();
+    await waitFor(() => evaluate(`document.querySelectorAll(".module-tab")[${index}]?.classList.contains("active")`), 'reopen returns to prior content');
+  }
+  await evaluate('document.querySelectorAll(".module-tab")[1].click()');
+  const createPhrase = async text => {
+    await evaluate('document.querySelector(".module-toolbar .primary-button").click()');
+    await waitFor(() => evaluate('Boolean(document.querySelector("#phrase-content"))'), 'phrase editor');
+    await evaluate(`{ const el = document.querySelector("#phrase-content"); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event("input", { bubbles: true })); }`);
+    await evaluate('document.querySelector(".phrase-dialog").requestSubmit()');
+    await waitFor(() => evaluate('document.querySelector(".notice-message")?.textContent.includes("常用语已保存")'), 'phrase saved notice');
+  };
+  await createPhrase('isolated notice timer');
+  await delay(1000);
+  assert.equal(await evaluate('Boolean(document.querySelector(".notice-message"))'), true);
+  await waitFor(() => evaluate('!document.querySelector(".notice-message")'), 'phrase notice expires');
+  await createPhrase('isolated notice on hide');
+  toggle(); toggle();
+  await waitFor(() => evaluate('!document.querySelector(".notice-message")'), 'phrase notice cleared on hide');
+  console.log('PASS phrase notice expires and does not return after hiding the window');
+  await evaluate('document.querySelectorAll(".module-tab")[0].click()');
+
   menu.items[1].click();
   await waitFor(() => evaluate('Boolean(document.querySelector(".settings-switch"))'), 'tray settings entry');
   await evaluate('document.querySelector(".settings-link").click()');
@@ -150,11 +197,19 @@ app.whenReady().then(async () => {
   assert.equal((await evaluate('window.gpaster.getPreferences()')).imageLimit, 10);
   assert.equal((await evaluate('window.gpaster.getPreferences()')).textLimit, 300);
   assert.equal((await evaluate('window.gpaster.getPreferences()')).saveFileCopies, false);
+  assert.equal((await evaluate('window.gpaster.getPreferences()')).rememberPage, true);
   await evaluate('document.querySelectorAll(".settings-switch")[1].click()');
-  await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).saveFileCopies && await evaluate('!document.querySelectorAll(".settings-switch")[1].disabled'), 'file copy option enabled');
+  await waitFor(async () => !(await evaluate('window.gpaster.getPreferences()')).rememberPage && await evaluate('!document.querySelectorAll(".settings-switch")[1].disabled'), 'remember page option disabled');
+  assert.equal(JSON.parse(await readFile(join(data, 'preferences.json'), 'utf8'))[0].rememberPage, false);
+  await evaluate('document.querySelectorAll(".settings-switch")[1].click()');
+  await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).rememberPage && await evaluate('!document.querySelectorAll(".settings-switch")[1].disabled'), 'remember page option re-enabled');
+  assert.equal(JSON.parse(await readFile(join(data, 'preferences.json'), 'utf8'))[0].rememberPage, true);
+  console.log('PASS remember page setting defaults on, toggles through UI and persists');
+  await evaluate('document.querySelectorAll(".settings-switch")[2].click()');
+  await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).saveFileCopies && await evaluate('!document.querySelectorAll(".settings-switch")[2].disabled'), 'file copy option enabled');
   assert.equal(JSON.parse(await readFile(join(data, 'preferences.json'), 'utf8'))[0].saveFileCopies, true);
-  await evaluate('document.querySelectorAll(".settings-switch")[1].click()');
-  await waitFor(async () => !(await evaluate('window.gpaster.getPreferences()')).saveFileCopies && await evaluate('!document.querySelectorAll(".settings-switch")[1].disabled'), 'file copy option disabled');
+  await evaluate('document.querySelectorAll(".settings-switch")[2].click()');
+  await waitFor(async () => !(await evaluate('window.gpaster.getPreferences()')).saveFileCopies && await evaluate('!document.querySelectorAll(".settings-switch")[2].disabled'), 'file copy option disabled');
   console.log('PASS file copy setting defaults off, toggles through UI and persists');
   const input = async (id, value) => evaluate(`{ const field = document.getElementById(${JSON.stringify(id)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(value)}); field.dispatchEvent(new Event('input', {bubbles:true})); }`);
   const select = async (id, value) => {
@@ -175,19 +230,31 @@ app.whenReady().then(async () => {
   await select('appearance-choice', 'light');
   await waitFor(() => evaluate('!matchMedia("(prefers-color-scheme: dark)").matches'), 'manual light appearance');
   assert.equal(nativeTheme.themeSource, 'light');
-  console.log('PASS manual language/theme selections immediately affect UI, tray and native window, preserving unsaved limit draft');
+  console.log('PASS manual language/theme selections immediately affect UI, tray and native window, preserving edited limit value');
 
-  await evaluate('window.confirm = () => false; true');
-  await evaluate('document.querySelector(".settings-back").click()');
-  assert.equal(await evaluate('Boolean(document.querySelector(".settings-panel"))'), true);
-  window.emit('blur'); toggle();
-  await waitFor(() => evaluate('document.querySelector("#text-limit")?.value === "7"'), 'draft survives hide/reopen');
+  await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).textLimit === 7, 'text cap auto saved');
+  await evaluate('window.confirm = () => { throw new Error("Auto-save must not ask for confirmation"); }; true');
+  await input('text-limit', '');
+  await waitFor(() => evaluate('Boolean(document.querySelector("[role=alert]"))'), 'invalid cap feedback');
+  assert.equal((await evaluate('window.gpaster.getPreferences()')).textLimit, 7);
   await input('text-limit', '2'); await input('image-limit', '2');
-  await evaluate('document.querySelector(".settings-limits-form").requestSubmit()');
-  assert.equal((await evaluate('window.gpaster.getPreferences()')).textLimit, 300);
-  await evaluate('window.confirm = () => true; true');
-  await evaluate('document.querySelector(".settings-limits-form").requestSubmit()');
-  await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).textLimit === 2 && await evaluate('!document.querySelector("#text-limit").disabled'), 'limits saved');
+  await evaluate('document.querySelector(".settings-back").click()');
+  await evaluate('document.querySelector(".settings-entry").click()');
+  await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).textLimit === 2 && (await evaluate('window.gpaster.getPreferences()')).imageLimit === 2, 'caps auto saved after immediate navigation');
+  await waitFor(() => evaluate('document.querySelector("#text-limit")?.value === "2" && document.querySelector("#image-limit")?.value === "2"'), 'saved values restored on reopen');
+  assert.equal(await evaluate('Boolean(document.querySelector(".settings-limits-form [type=submit]"))'), false);
+  const atomic = require(join(root, 'dist-electron/electron/atomic-json.js'));
+  const originalWriteJsonArray = atomic.writeJsonArray;
+  atomic.writeJsonArray = async () => { throw Object.assign(new Error('synthetic storage failure'), { code: 'ENOSPC' }); };
+  await input('text-limit', '3');
+  await waitFor(() => evaluate('Boolean(document.querySelector("[role=alert] button"))'), 'automatic save failure offers retry');
+  assert.equal((await evaluate('window.gpaster.getPreferences()')).textLimit, 2);
+  atomic.writeJsonArray = originalWriteJsonArray;
+  await evaluate('document.querySelector("[role=alert] button").click()');
+  await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).textLimit === 3, 'failed auto save retried');
+  await input('text-limit', '2');
+  await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).textLimit === 2, 'cap restored after failure test');
+  console.log('PASS failed automatic save preserves saved value and can be retried');
   for (let i = 0; i < 4; i++) {
     text = `limited text ${i}`;
     await waitFor(async () => (await evaluate('window.gpaster.listHistory()')).some(entry => entry.content === text), 'limited text capture');
@@ -211,7 +278,7 @@ app.whenReady().then(async () => {
   assert.equal((await evaluate('window.gpaster.updatePreferences({imageLimit:0})')).error, 'preferences-invalid');
   await evaluate('document.querySelector(".limits-actions .settings-link").click()');
   await waitFor(async () => (await evaluate('window.gpaster.getPreferences()')).imageLimit === 10 && (await evaluate('window.gpaster.getPreferences()')).textLimit === 300, 'default limits restored');
-  console.log('PASS editable limit form, lowering confirmation, draft protection, persisted capture caps and reset');
+  console.log('PASS automatic limit saving, invalid-input protection, immediate navigation, persisted capture caps and reset');
   await select('language-choice', 'system'); await select('appearance-choice', 'system');
   assert.equal(nativeTheme.themeSource, 'system');
   await evaluate('window.dispatchEvent(new Event("focus"))');

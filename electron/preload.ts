@@ -25,6 +25,7 @@ const bridge: GpasterBridge = {
     return () => ipcRenderer.removeListener("preferences:changed", listener);
   },
   setShortcut: (shortcut) => ipcRenderer.invoke("preferences:shortcut", shortcut),
+  setCaptureShortcut: (shortcut) => ipcRenderer.invoke("preferences:capture-shortcut", shortcut),
   setOpenAtLogin: (enabled) => ipcRenderer.invoke("preferences:login", enabled),
   setShortcutRecording: (recording) => ipcRenderer.invoke("preferences:recording", recording),
   openDataDirectory: () => ipcRenderer.invoke("preferences:open-data"),
@@ -47,14 +48,20 @@ const bridge: GpasterBridge = {
     return () => ipcRenderer.removeListener("capture:issues-changed", listener);
   },
   listHistory: async () => (await ipcRenderer.invoke("history:list")) as ClipboardHistoryItem[],
+  listImageText: async () => (await ipcRenderer.invoke("ocr:list")) as Record<string, string>,
+  onImageTextChanged: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("ocr:changed", listener);
+    return () => ipcRenderer.removeListener("ocr:changed", listener);
+  },
   deleteHistory: async (id) => (await ipcRenderer.invoke("history:delete", id)) as boolean,
   clearHistory: async () => {
     await ipcRenderer.invoke("history:clear");
   },
   copyHistory: async (id) => (await ipcRenderer.invoke("history:copy", id)) as boolean,
-  toggleImageFavorite: async (id) => (await ipcRenderer.invoke("image:favorite", id)) as boolean,
   previewImage: async (id) => (await ipcRenderer.invoke("image:preview", id)) as string | null,
-  startImageDrag: async (id) => (await ipcRenderer.invoke("image:drag-start", id)) as boolean,
+  startImageDrag: async (id, dismissAfterDrag = false) => (await ipcRenderer.invoke("image:drag-start", id, dismissAfterDrag)) as boolean,
+  startFileDrag: async (id, dismissAfterDrag = false) => (await ipcRenderer.invoke("file:drag-start", id, dismissAfterDrag)) as boolean,
   saveImage: async (id) => (await ipcRenderer.invoke("image:save", id)) as boolean,
   listPhrases: async () => (await ipcRenderer.invoke("phrase:list")) as Awaited<ReturnType<GpasterBridge["listPhrases"]>>,
   createPhrase: async (draft: QuickPhraseDraft) => (await ipcRenderer.invoke("phrase:create", draft)) as Awaited<ReturnType<GpasterBridge["createPhrase"]>>,
@@ -62,11 +69,19 @@ const bridge: GpasterBridge = {
   deletePhrase: async (id) => (await ipcRenderer.invoke("phrase:delete", id)) as boolean,
   copyPhrase: async (id) => (await ipcRenderer.invoke("phrase:copy", id)) as boolean,
   saveHistoryAsPhrase: async (id, category) => (await ipcRenderer.invoke("phrase:save-history", id, category)) as Awaited<ReturnType<GpasterBridge["saveHistoryAsPhrase"]>>,
+  saveImageAsPhrase: async (id, category) => (await ipcRenderer.invoke("phrase:save-image", id, category)) as Awaited<ReturnType<GpasterBridge["saveImageAsPhrase"]>>,
+  previewPhraseImage: async (id) => (await ipcRenderer.invoke("phrase:preview-image", id)) as string | null,
+  importPhraseImage: async (category) => (await ipcRenderer.invoke("phrase:import-image", category)) as Awaited<ReturnType<GpasterBridge["importPhraseImage"]>>,
   setCompactMode: (compact) => ipcRenderer.send("window:compact-mode", compact),
   onHistoryChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, entries: ClipboardHistoryItem[]) => callback(entries);
     ipcRenderer.on("history:changed", listener);
     return () => ipcRenderer.removeListener("history:changed", listener);
+  },
+  onWindowHidden: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("window:hidden", listener);
+    return () => ipcRenderer.removeListener("window:hidden", listener);
   },
   onWindowShown: (callback) => {
     const listener = () => callback();
