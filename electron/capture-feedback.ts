@@ -1,7 +1,8 @@
 import { BrowserWindow, screen } from "electron";
 
-type Feedback = "saving" | "recognizing" | "saved" | "copied" | "empty";
+type Feedback = "permission" | "saving" | "recognizing" | "saved" | "copied" | "empty";
 const content = {
+  permission: { zh: "请从菜单栏检查录屏权限", en: "Check access in the tray menu" },
   saving: { zh: "正在保存截图…", en: "Saving screenshot…" },
   recognizing: { zh: "正在识别文字…", en: "Recognizing text…" },
   saved: { zh: "截图已保存", en: "Screenshot saved" },
@@ -22,6 +23,10 @@ export class CaptureFeedback {
     this.show(result, language);
   }
 
+  permission(language: "zh" | "en"): void {
+    this.show("permission", language);
+  }
+
   dismiss(): boolean {
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -37,7 +42,7 @@ export class CaptureFeedback {
     const progress = feedback === "saving" || feedback === "recognizing";
     const success = feedback === "saved" || feedback === "copied";
     const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    const width = 244;
+    const width = feedback === "permission" ? 310 : 244;
     const height = 58;
     let window: BrowserWindow;
     try {

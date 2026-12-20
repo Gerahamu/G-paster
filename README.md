@@ -72,6 +72,14 @@ A local-first clipboard manager for macOS and Windows with searchable screenshot
 
 macOS v1.10 为 ad-hoc 临时签名构建，未经 Apple 公证，Gatekeeper 可能限制首次打开。更换临时签名构建后，系统可能要求重新授权录屏。Intel Mac 构建尚未验证。
 
+### macOS 升级与录屏权限
+
+升级前从菜单栏退出 G-paster，将新版放在「应用程序」里原来的位置，再从那里启动。不要删除应用支持目录。若需要备份，请在退出后将下方数据目录复制到受保护的位置。当前下载仍为 v1.10。
+
+- **开关已打开却无法截图**　临时签名可能随构建变化。先完全退出并重新打开。若仍失败，在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」中仅移除 G-paster，点「+」重新添加正在使用的应用，允许后按提示重启应用。不要重置其他应用的授权。
+- **v1.10.1 开发版**　右击菜单栏图标，选择「检查录屏权限…」。对话框显示当前版本、应用位置及可读取的签名信息，可点「在访达中显示」确认副本。检查本身不会截图。若权限受系统策略限制，请联系管理员。
+- **权限正常但截图失败**　先检查显示器连接和快捷键冲突。用菜单栏的「区域截图」区分按键冲突与抓取失败。
+
 ### Windows · x64
 
 从 [Windows v1.1.0 Release](https://github.com/Gerahamu/G-paster/releases/tag/v1.1.0-windows) 下载安装版或便携版。按 **Ctrl + Shift + F9** 打开区域截图，识别语言取决于系统安装的 Windows OCR 语言包。两个版本均未做 Authenticode 签名，可使用同页的 `SHA256SUMS-Windows-1.1.0.txt` 核对文件。

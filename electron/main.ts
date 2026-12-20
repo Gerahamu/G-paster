@@ -11,6 +11,7 @@ import {
   nativeTheme,
   screen,
   shell,
+  systemPreferences,
   Tray,
   type IpcMainEvent,
   type IpcMainInvokeEvent
@@ -36,6 +37,7 @@ import { FileStore, type StoredFileEntry } from "./file-store";
 import { FileImages } from "./file-images";
 import { OcrIndex } from "./ocr-index";
 import { captureRegion, RegionCaptureError } from "./region-capture";
+import { PermissionNotices, ScreenAccessError, accessGuide, readAccess, signingSummary, type ScreenAccess } from "./screen-access";
 import { CaptureFeedback } from "./capture-feedback";
 import { readImageFile } from "./image-limits";
 import { readSystemSettings } from "./system-settings";
@@ -862,12 +864,56 @@ function updateTrayMenu(): void {
     { label: nativeText("打开 G-paster"), click: showWindow },
     { label: nativeText("设置"), click: openSettings },
     ...(process.platform === "darwin" ? [{ label: (currentSystemSettings?.language === "en" ? "Capture region" : "区域截图"), click: () => { void startRegionCapture(); } }] : []),
+    ...(process.platform === "darwin" ? [{
+      label: currentSystemSettings?.language === "en" ? "Check screen recording access…" : "检查录屏权限…",
+      click: () => { void checkScreenAccess(); }
+    }] : []),
     { type: "separator" },
     { label: nativeText("退出 G-paster"), click: () => { isQuitting = true; app.quit(); } }
   ]));
 }
 
 const captureFeedback = new CaptureFeedback();
+const permissionNotices = new PermissionNotices();
+
+async function showAccessGuide(status: ScreenAccess, language: "zh" | "en"): Promise<void> {
+  const zh = language === "zh";
+  const guide = accessGuide(status, language);
+  const bundle = join(process.resourcesPath, "..", "..");
+  const signature = await new Promise<string>(resolve => {
+    execFile("/usr/bin/codesign", ["-dv", "--verbose=4", bundle], { timeout: 1500, maxBuffer: 32768 },
+      (error, _stdout, stderr) => resolve(error ? "" : signingSummary(stderr, language)));
+  });
+  if (isQuitting) return;
+  const settings = status !== "restricted" && status !== "granted";
+  const buttons = [
+    ...(settings ? [zh ? "打开系统设置" : "Open System Settings"] : []),
+    zh ? "在访达中显示" : "Show in Finder",
+    zh ? "关闭" : "Close"
+  ];
+  const { response } = await dialog.showMessageBox({
+    type: "info", title: "G-paster", message: guide.message,
+    detail: [guide.detail, "", "G-paster " + app.getVersion(), bundle, signature].join("\n").trimEnd(),
+    buttons, defaultId: settings ? 0 : buttons.length - 1, cancelId: buttons.length - 1
+  });
+  if (isQuitting) return;
+  if (settings && response === 0) {
+    await shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+      .catch(() => dialog.showErrorBox("G-paster", zh ? "请手动打开系统设置 → 隐私与安全性 → 屏幕与系统音频录制。" : "Open System Settings → Privacy & Security → Screen & System Audio Recording manually."));
+  } else if (response === buttons.length - 2) {
+    shell.showItemInFolder(bundle);
+  }
+}
+
+async function checkScreenAccess(): Promise<void> {
+  if (isNativeDialogOpen || isRegionCaptureActive || isQuitting) return;
+  isNativeDialogOpen = true;
+  try {
+    const status = readAccess(() => systemPreferences.getMediaAccessStatus("screen"));
+    if (status === "granted") permissionNotices.reset();
+    await showAccessGuide(status, currentSystemSettings?.language ?? "en");
+  } finally { isNativeDialogOpen = false; }
+}
 
 async function startRegionCapture(): Promise<void> {
   if (isRegionCaptureActive || isNativeDialogOpen || isQuitting || process.platform !== "darwin") return;
@@ -886,14 +932,20 @@ async function startRegionCapture(): Promise<void> {
     }, async text => {
       await updateClipboard(async () => { await clipboard.writeText(text); });
     }, language, action => { if (!isQuitting) captureFeedback.processing(action, language); });
+    permissionNotices.reset();
     if (!isQuitting && result !== "cancelled") captureFeedback.complete(result, language);
   } catch (error) {
     captureFeedback.dismiss();
     if (isQuitting) return;
+    if (error instanceof ScreenAccessError) {
+      if (permissionNotices.shouldShow(error.status)) await showAccessGuide(error.status, language);
+      else captureFeedback.permission(language);
+      return;
+    }
+    permissionNotices.reset();
     const stage = error instanceof RegionCaptureError ? error.stage : "capture";
     console.error("Region capture failed:", stage, error instanceof Error ? (error.cause as NodeJS.ErrnoException | undefined)?.code : undefined);
     const messages = {
-      permission: ["请在系统设置中允许 G-paster 录制屏幕，然后重试。", "Allow G-paster to record the screen in System Settings, then retry."],
       capture: ["无法获取屏幕画面，请重试。", "Could not capture the screen. Try again."],
       overlay: ["无法打开截图选区，请重试。", "Could not open the capture overlay. Try again."],
       save: ["未能保存截图，请重试。", "Could not save the screenshot. Try again."],
@@ -901,22 +953,7 @@ async function startRegionCapture(): Promise<void> {
     };
     const zh = language === "zh";
     const options: Electron.MessageBoxOptions = { type: "error", title: "G-paster", message: messages[stage][zh ? 0 : 1] };
-    if (stage !== "permission") {
-      await dialog.showMessageBox(options);
-      return;
-    }
-    const { response } = await dialog.showMessageBox({
-      ...options,
-      detail: zh ? "为「屏幕与系统音频录制」启用 G-paster，并按系统提示完全退出后重新打开。" :
-        "Enable G-paster under Screen & System Audio Recording, then quit and reopen it when prompted.",
-      buttons: zh ? ["打开系统设置", "取消"] : ["Open System Settings", "Cancel"],
-      defaultId: 0,
-      cancelId: 1
-    });
-    if (response === 0 && !isQuitting) {
-      await shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-        .catch(() => console.warn("G-paster could not open screen recording settings."));
-    }
+    await dialog.showMessageBox(options);
   } finally {
     isNativeDialogOpen = false;
     isRegionCaptureActive = false;

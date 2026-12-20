@@ -37,6 +37,14 @@ History includes text, links, images and file references. Drag an image or file 
 
 Use the capture shortcut to select a window or drag a rectangle. Adjust the selection, then save the image or copy the recognized text. Background recognition makes text inside clipboard images, screenshots and image phrases searchable. Shortcuts are configurable.
 
+### Upgrading on macOS
+
+Quit G-paster from the menu bar, replace the app in its existing Applications location, then open that copy. Keep the Application Support folder. For a backup, copy that folder to a private location while the app is closed.
+
+If screen recording is enabled but capture is denied after an update, quit and reopen the app first. Ad-hoc signatures can change between builds. Under **Privacy & Security → Screen & System Audio Recording**, remove only G-paster, add the current copy with **+**, allow access and reopen when prompted. Contact your administrator if a policy restricts capture.
+
+In the **unreleased v1.10.1 build**, right-click the menu bar icon and choose **Check screen recording access…** to see the version, app path and available signing details. **Show in Finder** identifies the running copy. This check does not capture the screen. If access is allowed, try **Capture region** from the menu to rule out a shortcut conflict and check connected displays.
+
 ### Verify a download
 
 On macOS, place the ZIP and `SHA256SUMS.txt` from the same release in one folder. Run `shasum -a 256 -c SHA256SUMS.txt` there and look for `OK` next to the ZIP. On Windows, run `Get-FileHash .\Gpaster-Setup-1.1.0-win-x64.exe -Algorithm SHA256` in PowerShell and compare the result with the matching line in `SHA256SUMS-Windows-1.1.0.txt`. Substitute the portable filename if needed. Matching hashes verify file integrity, not publisher identity.

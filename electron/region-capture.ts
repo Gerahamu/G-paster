@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { join } from "node:path";
 import { app, BrowserWindow, desktopCapturer, ipcMain, screen, systemPreferences, type NativeImage } from "electron";
 import { decodeImageBuffer } from "./image-codec";
+import { withScreenAccess } from "./screen-access";
 import { withTimeout } from "./async-timeout";
 
 interface Selection { action: "save" | "text"; image: NativeImage }
@@ -12,7 +13,7 @@ interface CaptureRect { x: number; y: number; width: number; height: number }
 
 const runFile = promisify(execFile);
 export class RegionCaptureError extends Error {
-  constructor(readonly stage: "permission" | "capture" | "overlay" | "save" | "text", cause?: unknown) {
+  constructor(readonly stage: "capture" | "overlay" | "save" | "text", cause?: unknown) {
     super(stage, { cause });
   }
 }
@@ -28,24 +29,25 @@ async function listWindows(executable: string): Promise<CaptureRect[]> {
 }
 
 async function selectRegion(executable: string, language: "zh" | "en"): Promise<Selection | null> {
-  const permission = systemPreferences.getMediaAccessStatus("screen");
-  if (permission === "denied" || permission === "restricted") {
-    throw new RegionCaptureError("permission");
-  }
   const displays = screen.getAllDisplays();
   const maxWidth = Math.ceil(Math.max(...displays.map(display => display.size.width * display.scaleFactor)));
   const maxHeight = Math.ceil(Math.max(...displays.map(display => display.size.height * display.scaleFactor)));
-  const [sources, candidates] = await Promise.all([
-    withTimeout(desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: maxWidth, height: maxHeight }, fetchWindowIcons: false }),
-      8_000, "Screen capture timed out")
-      .catch(error => { throw new RegionCaptureError("capture", error); }),
-    listWindows(executable)
-  ]);
-  const screens = displays.flatMap(display => {
-    const source = sources.find(source => source.display_id === String(display.id)) ?? (displays.length === 1 ? sources[0] : undefined);
-    return source && !source.thumbnail.isEmpty() ? [{ display, source }] : [];
-  });
-  if (!screens.length) throw new RegionCaptureError("capture");
+  const [screens, candidates] = await withScreenAccess(
+    () => systemPreferences.getMediaAccessStatus("screen"),
+    async () => {
+      const [sources, candidates] = await Promise.all([
+        withTimeout(desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: maxWidth, height: maxHeight }, fetchWindowIcons: false }),
+          8_000, "Screen capture timed out"),
+        listWindows(executable)
+      ]);
+      const screens = displays.flatMap(display => {
+        const source = sources.find(source => source.display_id === String(display.id)) ?? (displays.length === 1 ? sources[0] : undefined);
+        return source && !source.thumbnail.isEmpty() ? [{ display, source }] : [];
+      });
+      if (!screens.length) throw new RegionCaptureError("capture");
+      return [screens, candidates] as const;
+    }
+  );
   const pointerDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
   const focusDisplay = screens.find(({ display }) => display.id === pointerDisplay) ?? screens[0];
   return new Promise((resolve, reject) => {

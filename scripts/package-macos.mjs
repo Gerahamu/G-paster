@@ -1,3 +1,4 @@
+import { bundleId, previousRequirement, verifyIdentity } from "./mac-identity.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { access } from "node:fs/promises";
@@ -58,7 +59,8 @@ async function verifyReleaseApp(teamId) {
   run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appPath], "Strict code signature verification");
   run("xcrun", ["stapler", "validate", appPath], "Notarization ticket validation");
   const details = capture("codesign", ["-dv", "--verbose=4", appPath], "Code signature details");
-  if (!details.includes(`TeamIdentifier=${teamId}`) || !details.includes("Authority=Developer ID Application:") || !/flags=.*runtime/.test(details)) {
+  verifyIdentity(details, teamId);
+  if (!details.includes("Authority=Developer ID Application:") || !/flags=.*runtime/.test(details)) {
     throw new Error("The packaged app is missing the expected Developer ID team or hardened runtime signature.");
   }
   const assessment = capture("spctl", ["--assess", "--type", "execute", "--verbose=2", appPath], "Gatekeeper assessment");
@@ -69,15 +71,26 @@ async function verifyReleaseApp(teamId) {
 
 async function main() {
   if (process.platform !== "darwin") throw new Error("macOS packaging must run on macOS.");
+  const previous = process.env.GPASTER_MAC_PREVIOUS_APP?.trim();
+  let requirement;
+  if (previous) {
+    run("codesign", ["--verify", "--deep", "--strict", previous], "Previous signature verification");
+    verifyIdentity(capture("codesign", ["-dv", "--verbose=4", previous], "Previous identity"));
+    requirement = previousRequirement(capture("codesign", ["-dr", "-", previous], "Previous signing requirement"));
+  }
   const identityArgs = noDeveloperId ? [] : await signingOptions();
   const identity = noDeveloperId ? null : process.env.GPASTER_MAC_IDENTITY.trim();
 
+  const expectedTeam = process.env.GPASTER_MAC_TEAM_ID?.trim();
+  if (!noDeveloperId && expectedTeam && (!/^[A-Z0-9]{10}$/.test(expectedTeam) || !identity.endsWith("(" + expectedTeam + ")"))) {
+    throw Error("Developer ID does not match GPASTER_MAC_TEAM_ID.");
+  }
   run("swiftc", ["-O", "native/ocr.swift", "-o", "work/gpaster-ocr"], "Compile macOS text recognition");
   run("npm", ["run", "build"], "Production build");
   const args = [
     ".", "G-paster",
     "--platform=darwin", "--arch=arm64", `--out=${outputDirectory}`, "--overwrite",
-    "--app-bundle-id=com.gpaster.desktop", "--icon=assets/G-paster.icns",
+    `--app-bundle-id=${bundleId}`, "--icon=assets/G-paster.icns",
     "--extend-info=scripts/macos-agent-info.plist",
     "--extra-resource=assets/localizations/en.lproj",
     "--extra-resource=assets/localizations/zh-Hans.lproj",
@@ -108,7 +121,12 @@ async function main() {
     run("codesign", ["--force", "--deep", "--sign", "-", appPath], "Ad-hoc signing");
     run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appPath], "Ad-hoc signature verification");
   }
+  if (adHoc) verifyIdentity(capture("codesign", ["-dv", "--verbose=4", appPath], "Ad-hoc identity"));
   if (!noDeveloperId) await verifyReleaseApp(teamId);
+  if (requirement) {
+    run("codesign", ["--verify", "-R=" + requirement, appPath], "Signing continuity with the previous app");
+  }
+  if (adHoc) console.warn("Ad-hoc builds can require new screen recording permission after an update.");
   console.log(adHoc
     ? "Ad-hoc QA package created; do not distribute it."
     : unsigned ? "Unsigned QA package created; do not distribute it."

@@ -31,6 +31,12 @@ profile="$(mktemp -d)" && GPASTER_DEV_USER_DATA="$profile" npm run desktop
 
 This isolates app storage only. The system clipboard, shortcuts and screen permissions are still shared with the current account. Inspect the scripts before running desktop tests.
 
+## macOS signing continuity
+
+Keep the bundle ID `com.gpaster.desktop` and the same Developer ID team across releases. Set `GPASTER_MAC_TEAM_ID` to the expected ten-character team ID to catch a misconfigured signing identity. For an upgrade, set `GPASTER_MAC_PREVIOUS_APP` to an independently stored, trusted previous .app outside the output folder. The packager verifies its signature and checks the new app against the previous designated requirement. A mismatch fails the check. The check reads the apps, never the privacy database.
+
+Ad-hoc signatures usually bind access to a single build. A new build or the first switch to Developer ID can require fresh consent. Use `npm run package:mac:adhoc` only for isolated QA. Do not test a second copy against a live profile or change a user's permissions during automated tests.
+
 ## Submit a change
 
 Keep the change focused. Include a regression test for a fix, the commands you ran, and any untested platform or permission flow. Register new test files in both the compile and execution lists in `package.json`. For changes involving deletion, check the saved state after reopening. Use synthetic screenshots for interface changes.
