@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -32,8 +33,8 @@ jobs:
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
           test "$RELEASE_TAG" = "v$version"
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/release.json"
-          node -e 'const r=require(process.env.RUNNER_TEMP+"/release.json"); if (!r.draft || r.target_commitish !== process.env.GITHUB_SHA) process.exit(1)'
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[]' | jq -s --arg tag "$RELEASE_TAG" '[.[] | select(.tag_name == $tag and .draft == true)] | if length == 1 then .[0] else error("Expected one draft") end' > "$RUNNER_TEMP/release.json"
+          test "$(jq -r .target_commitish "$RUNNER_TEMP/release.json")" = "$(git rev-parse HEAD)"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -55,4 +56,10 @@ jobs:
           ditto -c -k --norsrc --noextattr --keepParent "$app" "$zipname"
           shasum -a 256 "$zipname" > SHA256SUMS.txt
           shasum -a 256 -c SHA256SUMS.txt
-          gh release upload "$RELEASE_TAG" "$zipname" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          release_id=$(jq -r .id "$RUNNER_TEMP/release.json")
+          gh api --method POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=$zipname" -H "Content-Type: application/zip" --input "$zipname" > /dev/null
+          old_sum=$(jq -r '.assets[] | select(.name == "SHA256SUMS.txt") | .id' "$RUNNER_TEMP/release.json")
+          if [ -n "$old_sum" ]; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$old_sum"
+          fi
+          gh api --method POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets?name=SHA256SUMS.txt" -H "Content-Type: text/plain" --input SHA256SUMS.txt > /dev/null
