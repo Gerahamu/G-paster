@@ -1,0 +1,58 @@
+name: Build macOS release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft release tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check draft and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          test "$RELEASE_TAG" = "v$version"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/release.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/release.json"); if (!r.draft || r.target_commitish !== process.env.GITHUB_SHA) process.exit(1)'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build ad-hoc signed package
+        run: |
+          mkdir -p work
+          GPASTER_MAC_OUT="$RUNNER_TEMP/gpaster-build" npm run package:mac:adhoc
+      - name: Verify and upload draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/gpaster-build/G-paster-darwin-arm64/G-paster.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "${RELEASE_TAG#v}"
+          codesign --verify --deep --strict "$app"
+          cd "$RUNNER_TEMP"
+          zipname="G-paster-$RELEASE_TAG-macos-arm64.zip"
+          ditto -c -k --norsrc --noextattr --keepParent "$app" "$zipname"
+          shasum -a 256 "$zipname" > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" "$zipname" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
